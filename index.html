@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Discordログイン（ブラウザ完結）</title>
+</head>
+<body>
+
+  <button id="login-btn">Discordでログイン</button>
+  <div id="user-info"></div>
+
+  <script>
+    // ▼ 1. 取得したClient IDと登録したリダイレクトURLを入力
+    const CLIENT_ID = 'ここにClient_IDを入力';
+    const REDIRECT_URI = 'http://localhost:8000/index.html';
+
+    // ログインボタンクリック時の処理
+    document.getElementById('login-btn').addEventListener('click', () => {
+      // response_type=token を指定することでサーバー不要（Implicit Grant）になる
+      const authUrl = `https://discord.com{CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=identify`;
+      window.location.href = authUrl;
+    });
+
+    // ページ読み込み時：URLの「#」以降にトークンが含まれているか確認
+    window.addEventListener('load', () => {
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      const accessToken = fragment.get('access_token');
+      const tokenType = fragment.get('token_type');
+
+      if (accessToken) {
+        // URLからトークン部分を消して見た目を整える
+        history.replaceState(null, null, ' ');
+
+        // Discord APIを直接叩いてユーザー情報を取得
+        fetch('https://discord.com', {
+          headers: {
+            authorization: `${tokenType} ${accessToken}`,
+          },
+        })
+        .then(res => res.json())
+        .then(user => {
+          const avatarUrl = user.avatar 
+            ? `https://discordapp.com{user.id}/${user.avatar}.png`
+            : 'https://discordapp.com';
+
+          document.getElementById('user-info').innerHTML = `
+            <p>ログイン成功！</p>
+            <p>ユーザー名: ${user.global_name || user.username} (@${user.username})</p>
+            <p>ID: ${user.id}</p>
+            <img src="${avatarUrl}" width="64" style="border-radius: 50%;">
+          `;
+        })
+        .catch(console.error);
+      }
+    });
+  </script>
+
+</body>
+</html>
