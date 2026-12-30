@@ -2,61 +2,132 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>Discordログイン</title>
+  <title>Discordログイン＆クラウド保存</title>
+  <script>
+    // Supabaseライブラリを確実に読み込む
+    const script = document.createElement('script');
+    script.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    document.head.appendChild(script);
+  </script>
+  <style>
+    body { font-family: sans-serif; max-width: 500px; margin: 40px auto; padding: 0 20px; }
+    button { padding: 8px 16px; cursor: pointer; }
+    textarea { width: 100%; box-sizing: border-box; margin: 10px 0; padding: 8px; }
+    .user-box { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .user-box img { width: 40px; height: 40px; border-radius: 50%; }
+  </style>
 </head>
 <body>
 
-  <button id="login-btn">Discordでログイン</button>
-  <div id="user-info"></div>
+  <!-- 1. 未ログイン時の画面 -->
+  <div id="login-section">
+    <h2>ログイン</h2>
+    <button id="login-btn">Discordでログイン</button>
+  </div>
+
+  <!-- 2. ログイン後の画面 -->
+  <div id="app-section" style="display: none;">
+    <div class="user-box">
+      <img id="user-avatar" src="" alt="アイコン">
+      <strong id="user-name"></strong>
+      <button id="logout-btn" style="margin-left: auto;">ログアウト</button>
+    </div>
+    <hr>
+    <h3>クラウド保存メモ（PC・スマホ同期）</h3>
+    <textarea id="memo-input" rows="6" placeholder="ここに保存したい文字を入力..."></textarea>
+    <button id="save-btn">クラウドに保存する</button>
+    <p id="status-msg" style="color: green; font-size: 0.9em;"></p>
+  </div>
 
   <script>
-    // ▼ 1. あなたの情報に書き換えてください
-    const CLIENT_ID = '1587837794837995554';
-    const REDIRECT_URI = 'https://towan0701-source.github.io/logintest';
+    // ▼ あなたのSupabaseの情報を貼り付けてください
+    const SUPABASE_URL = 'https://lixmgwcxrpgfibnlcpqq.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_1MdsGXBqlzmxxjek9Anktw_1_0X2sI7';
 
-    // ドメイン定義（システムによるURL省略を回避するための記述）
-    const DISCORD_BASE = 'https://' + 'discord.com';
-    const CDN_BASE = 'https://' + 'https://discordapp.com';
+    window.addEventListener('load', async () => {
+      // Supabaseクライアント初期化
+      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    // ログインボタンクリック時の処理
-    document.getElementById('login-btn').addEventListener('click', () => {
-      const authUrl = `${DISCORD_BASE}/oauth2/authorize?client_id=${CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=identify`;
-      window.location.href = authUrl;
-    });
-
-    // ページ読み込み時：URLの「#」以降からトークンを取得
-    window.addEventListener('load', () => {
-      const fragment = new URLSearchParams(window.location.hash.slice(1));
-      const accessToken = fragment.get('access_token');
-      const tokenType = fragment.get('token_type');
-
-      if (accessToken) {
-        // URLの後ろについたトークン表記を消す
-        history.replaceState(null, null, window.location.pathname);
-
-        // Discord APIからユーザー情報を取得
-        fetch(`${DISCORD_BASE}/api/users/@me`, {
-          headers: {
-            authorization: `${tokenType} ${accessToken}`,
-          },
-        })
-        .then(res => res.json())
-        .then(user => {
-          const avatarUrl = user.avatar 
-            ? `${CDN_BASE}/avatars/${user.id}/${user.avatar}.png`
-            : `${CDN_BASE}/embed/avatars/0.png`;
-
-          document.getElementById('user-info').innerHTML = `
-            <p>ログイン成功！</p>
-            <p>ユーザー名: ${user.global_name || user.username} (@${user.username})</p>
-            <p>ID: ${user.id}</p>
-            <img src="${avatarUrl}" width="64" style="border-radius: 50%;">
-          `;
-        })
-        .catch(err => {
-          console.error(err);
-          document.getElementById('user-info').innerText = 'ユーザー情報の取得に失敗しました。';
+      // Discordログインボタンの処理
+      document.getElementById('login-btn').addEventListener('click', async () => {
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'discord',
+          options: {
+            redirectTo: window.location.origin + window.location.pathname
+          }
         });
+        if (error) alert('ログインエラー: ' + error.message);
+      });
+
+      // ログアウトボタンの処理
+      document.getElementById('logout-btn').addEventListener('click', async () => {
+        await supabaseClient.auth.signOut();
+        location.reload();
+      });
+
+      // クラウド保存ボタンの処理
+      document.getElementById('save-btn').addEventListener('click', async () => {
+        const content = document.getElementById('memo-input').value;
+        const statusMsg = document.getElementById('status-msg');
+        statusMsg.style.color = 'black';
+        statusMsg.innerText = '保存中...';
+
+        const { data: { user } } = await supabaseClient.auth.getUser();
+        if (!user) return;
+
+        // すでに自分のメモが存在するか確認
+        const { data: existing } = await supabaseClient
+          .from('user_memos')
+          .select('id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        let error;
+        if (existing) {
+          // あれば上書き更新
+          ({ error } = await supabaseClient
+            .from('user_memos')
+            .update({ content: content })
+            .eq('user_id', user.id));
+        } else {
+          // なければ新規作成
+          ({ error } = await supabaseClient
+            .from('user_memos')
+            .insert([{ user_id: user.id, content: content }]));
+        }
+
+        if (error) {
+          statusMsg.style.color = 'red';
+          statusMsg.innerText = 'エラー: ' + error.message;
+        } else {
+          statusMsg.style.color = 'green';
+          statusMsg.innerText = 'クラウドに保存しました！';
+        }
+      });
+
+      // ページを開いたときのログイン状態チェック＆データ読み込み
+      const { data: { session } } = await supabaseClient.auth.getSession();
+
+      if (session) {
+        // 画面をログイン後に切り替え
+        document.getElementById('login-section').style.display = 'none';
+        document.getElementById('app-section').style.display = 'block';
+
+        // Discordのユーザー名とアイコンを表示
+        const meta = session.user.user_metadata;
+        document.getElementById('user-name').innerText = meta.full_name || meta.name || 'ユーザー';
+        document.getElementById('user-avatar').src = meta.avatar_url || '';
+
+        // データベースから保存済みのメモを読み込む
+        const { data, error } = await supabaseClient
+          .from('user_memos')
+          .select('content')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+
+        if (data) {
+          document.getElementById('memo-input').value = data.content;
+        }
       }
     });
   </script>
