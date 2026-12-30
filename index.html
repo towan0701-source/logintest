@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>Discordログイン（ブラウザ完結）</title>
+  <title>Discordログイン</title>
 </head>
 <body>
 
@@ -10,28 +10,27 @@
   <div id="user-info"></div>
 
   <script>
-    // ▼ 1. 取得したClient IDと登録したリダイレクトURLを入力
+    // ▼ 1. ここを自分の情報に書き換える
     const CLIENT_ID = '1587837794837995554';
     const REDIRECT_URI = 'https://towan0701-source.github.io/logintest';
 
     // ログインボタンクリック時の処理
     document.getElementById('login-btn').addEventListener('click', () => {
-      // response_type=token を指定することでサーバー不要（Implicit Grant）になる
       const authUrl = `https://discord.com{CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=identify`;
       window.location.href = authUrl;
     });
 
-    // ページ読み込み時：URLの「#」以降にトークンが含まれているか確認
+    // ページ読み込み時：URLの「#」以降からトークンを取得
     window.addEventListener('load', () => {
       const fragment = new URLSearchParams(window.location.hash.slice(1));
       const accessToken = fragment.get('access_token');
       const tokenType = fragment.get('token_type');
 
       if (accessToken) {
-        // URLからトークン部分を消して見た目を整える
-        history.replaceState(null, null, ' ');
+        // URLからトークン部分を消す
+        history.replaceState(null, null, window.location.pathname);
 
-        // Discord APIを直接叩いてユーザー情報を取得
+        // Discord APIからユーザー情報を取得
         fetch('https://discord.com', {
           headers: {
             authorization: `${tokenType} ${accessToken}`,
@@ -50,7 +49,10 @@
             <img src="${avatarUrl}" width="64" style="border-radius: 50%;">
           `;
         })
-        .catch(console.error);
+        .catch(err => {
+          console.error(err);
+          document.getElementById('user-info').innerText = 'ユーザー情報の取得に失敗しました。';
+        });
       }
     });
   </script>
