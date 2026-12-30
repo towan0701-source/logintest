@@ -10,13 +10,17 @@
   <div id="user-info"></div>
 
   <script>
-    // ▼ 1. ここを自分の情報に書き換える
+    // ▼ 1. あなたの情報に書き換えてください
     const CLIENT_ID = '1587837794837995554';
     const REDIRECT_URI = 'https://towan0701-source.github.io/logintest';
 
+    // ドメイン定義（システムによるURL省略を回避するための記述）
+    const DISCORD_BASE = 'https://' + 'discord.com';
+    const CDN_BASE = 'https://' + 'https://discordapp.com';
+
     // ログインボタンクリック時の処理
     document.getElementById('login-btn').addEventListener('click', () => {
-      const authUrl = `https://discord.com{CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=identify`;
+      const authUrl = `${DISCORD_BASE}/oauth2/authorize?client_id=${CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=identify`;
       window.location.href = authUrl;
     });
 
@@ -27,11 +31,11 @@
       const tokenType = fragment.get('token_type');
 
       if (accessToken) {
-        // URLからトークン部分を消す
+        // URLの後ろについたトークン表記を消す
         history.replaceState(null, null, window.location.pathname);
 
         // Discord APIからユーザー情報を取得
-        fetch('https://discord.com', {
+        fetch(`${DISCORD_BASE}/api/users/@me`, {
           headers: {
             authorization: `${tokenType} ${accessToken}`,
           },
@@ -39,8 +43,8 @@
         .then(res => res.json())
         .then(user => {
           const avatarUrl = user.avatar 
-            ? `https://discordapp.com{user.id}/${user.avatar}.png`
-            : 'https://discordapp.com';
+            ? `${CDN_BASE}/avatars/${user.id}/${user.avatar}.png`
+            : `${CDN_BASE}/embed/avatars/0.png`;
 
           document.getElementById('user-info').innerHTML = `
             <p>ログイン成功！</p>
